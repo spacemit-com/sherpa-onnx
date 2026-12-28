@@ -27,6 +27,8 @@
 |   arm32    |  ✔️      |         |           |       |  ✔️    |   ✔️   |
 |   riscv64  |          |         |           |       |  ✔️    |        |
 
+SpacemiT Linux RISC-V: [build and run with the SpacemiT EP](docs/spacemit.md).
+
 ### Supported programming languages
 
 | 1. C++ | 2. C  | 3. Python | 4. JavaScript |

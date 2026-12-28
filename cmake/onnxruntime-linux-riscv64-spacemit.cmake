@@ -13,9 +13,9 @@ if(NOT BUILD_SHARED_LIBS)
   message(FATAL_ERROR "This file is for building shared libraries. BUILD_SHARED_LIBS: ${BUILD_SHARED_LIBS}, SHERPA_ONNX_ENABLE_SPACEMIT: ${SHERPA_ONNX_ENABLE_SPACEMIT}")
 endif()
 
-set(onnxruntime_pkg_name "spacemit-ort.riscv64.2.0.1.tar.gz")
-set(onnxruntime_URL  "https://archive.spacemit.com/spacemit-ai/onnxruntime/${onnxruntime_pkg_name}")
-set(onnxruntime_HASH "SHA256=8a15035aca34d5fd95f24444d4c7843265c1a81f49d84ec6fe9c6d0fdf5b55cf")
+set(onnxruntime_pkg_name "spacemit-ort.riscv64.2.1.0-a4.tar.gz")
+set(onnxruntime_URL  "https://github.com/spacemit-com/spacemit-ep/releases/download/2.1.0-a4/${onnxruntime_pkg_name}")
+set(onnxruntime_HASH "SHA256=879030eaf1dc2e1059c58fa65dc51a7dffcaac220865c493d6c0f8e3dccef5dd")
 
 # If you don't have access to the Internet,
 # please download onnxruntime to one of the following locations.
@@ -52,43 +52,28 @@ if(NOT onnxruntime_POPULATED)
 endif()
 message(STATUS "onnxruntime is downloaded to ${onnxruntime_SOURCE_DIR}")
 
-find_library(location_onnxruntime
-  NAMES onnxruntime
-  PATHS "${onnxruntime_SOURCE_DIR}/lib"
-  NO_CMAKE_SYSTEM_PATH
-)
-
-message(STATUS "location_onnxruntime: ${location_onnxruntime}")
-
-find_library(location_spacemit_ep
-  NAMES spacemit_ep
-  PATHS "${onnxruntime_SOURCE_DIR}/lib"
-  NO_CMAKE_SYSTEM_PATH
-)
-
-message(STATUS "location_spacemit_ep: ${location_spacemit_ep}")
+# The 2.1 plugin is loaded via the public ORT EP API, not linked into Sherpa.
+# Keep the matching ORT and plugin headers and runtime libraries together.
+foreach(required_file IN ITEMS
+    include/onnxruntime/onnxruntime_cxx_api.h
+    include/spacemit_ep/onnxruntime_ep_spacemit_env.h
+    lib/libonnxruntime.so
+    lib/libonnxruntime_ep_spacemit.so
+    lib/libspacemit_core.so)
+  if(NOT EXISTS "${onnxruntime_SOURCE_DIR}/${required_file}")
+    message(FATAL_ERROR "SpacemiT SDK is missing ${required_file}")
+  endif()
+endforeach()
 
 add_library(onnxruntime SHARED IMPORTED)
-add_library(spacemit_ep SHARED IMPORTED)
-
 set_target_properties(onnxruntime PROPERTIES
-  IMPORTED_LOCATION ${location_onnxruntime}
   IMPORTED_LOCATION "${onnxruntime_SOURCE_DIR}/lib/libonnxruntime.so"
-  INTERFACE_INCLUDE_DIRECTORIES "${onnxruntime_SOURCE_DIR}/include/"
-)
-
-set_target_properties(spacemit_ep PROPERTIES
-  IMPORTED_LOCATION ${location_spacemit_ep}
-  IMPORTED_LOCATION "${onnxruntime_SOURCE_DIR}/lib/libspacemit_ep.so"
-  INTERFACE_INCLUDE_DIRECTORIES "${onnxruntime_SOURCE_DIR}/include/"
+  INTERFACE_INCLUDE_DIRECTORIES "${onnxruntime_SOURCE_DIR}/include/onnxruntime;${onnxruntime_SOURCE_DIR}/include/spacemit_ep"
 )
 
 file(GLOB onnxruntime_lib_files
-  "${onnxruntime_SOURCE_DIR}/lib/libonnxruntime*")
-message(STATUS "onnxruntime lib files: ${onnxruntime_lib_files}")
+  "${onnxruntime_SOURCE_DIR}/lib/libonnxruntime*"
+  "${onnxruntime_SOURCE_DIR}/lib/libspacemit_core.so*"
+)
 install(FILES ${onnxruntime_lib_files} DESTINATION lib)
-
-file(GLOB spacemit_ep_lib_files
-  "${onnxruntime_SOURCE_DIR}/lib/libspacemit_ep*")
-message(STATUS "spacemit_ep lib files: ${spacemit_ep_lib_files}")
-install(FILES ${spacemit_ep_lib_files} DESTINATION lib)
+# libspert.so.1 comes from the separately installed spine-runtime 0.7.6.

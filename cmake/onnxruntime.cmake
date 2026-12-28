@@ -130,6 +130,16 @@ function(download_onnxruntime)
   set(onnxruntime_SOURCE_DIR ${onnxruntime_SOURCE_DIR} PARENT_SCOPE)
 endfunction()
 
+# The SpacemiT plugin requires the matching ORT SDK and plugin headers.
+# Do not accidentally select an unrelated pre-installed ORT.
+if(SHERPA_ONNX_ENABLE_SPACEMIT)
+  if(NOT CMAKE_SYSTEM_NAME STREQUAL Linux OR NOT CMAKE_SYSTEM_PROCESSOR STREQUAL riscv64)
+    message(FATAL_ERROR "SpacemiT EP requires Linux riscv64")
+  endif()
+  download_onnxruntime()
+  return()
+endif()
+
 if(SHERPA_ONNX_USE_PRE_INSTALLED_ONNXRUNTIME_IF_AVAILABLE)
   # First, we try to locate the header and the lib if the user has already
   # installed onnxruntime. Otherwise, we will download the pre-compiled lib

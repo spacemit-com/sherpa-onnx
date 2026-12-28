@@ -339,18 +339,18 @@ if(SHERPA_ONNX_ENABLE_QNN)
   target_include_directories(sherpa-onnx-core PRIVATE ${QNN_SDK_ROOT}/include/QNN)
 endif()
 
-if(SHERPA_ONNX_ENABLE_SPACEMIT)
-  if(TARGET spacemit_ep)
-    target_link_libraries(sherpa-onnx-core spacemit_ep)
-  else()
-    target_link_libraries(sherpa-onnx-core ${spacemit_ep_lib_files})
-  endif()
-endif()
 
 if(TARGET onnxruntime)
   target_link_libraries(sherpa-onnx-core onnxruntime)
 else()
   target_link_libraries(sherpa-onnx-core ${onnxruntime_lib_files})
+endif()
+
+if(SHERPA_ONNX_ENABLE_SPACEMIT)
+  # Opt-in integration test; not installed with the runtime binaries.
+  add_executable(sherpa-onnx-spacemit-ep-smoke EXCLUDE_FROM_ALL
+                 spacemit-ep-smoke-test.cc)
+  target_link_libraries(sherpa-onnx-spacemit-ep-smoke PRIVATE sherpa-onnx-core)
 endif()
 
 if(NOT WIN32)

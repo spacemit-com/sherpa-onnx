@@ -24,10 +24,32 @@
 #endif
 
 #if defined(SHERPA_ONNX_ENABLE_SPACEMIT)
-#include "spacemit_ort_env.h"  // NOLINT
+#include <mutex>
+#include <unordered_map>
+
+#include "onnxruntime_ep_spacemit_env.h"  // NOLINT
 #endif
 
 namespace sherpa_onnx {
+
+#if defined(SHERPA_ONNX_ENABLE_SPACEMIT)
+// ORT CreateEnv returns a reference to the process-wide environment. Keep a
+// reference alive so the library registration survives across model lifetimes.
+static Ort::Env &GetSpacemiTEpEnv() {
+  static Ort::Env env(ORT_LOGGING_LEVEL_ERROR);
+  static std::once_flag registration;
+  std::call_once(registration, [&] {
+    for (const auto &device : env.GetEpDevices()) {
+      if (device.EpName() != nullptr &&
+          std::string(device.EpName()) == spacemit::kSpacemiTEpName) {
+        return;
+      }
+    }
+    spacemit::RegisterSpacemiTEpLibrary(env);
+  });
+  return env;
+}
+#endif
 
 static void OrtStatusFailure(OrtStatus *status, const char *s) {
   const auto &api = Ort::GetApi();
@@ -248,26 +270,18 @@ Ort::SessionOptions GetSessionOptionsImpl(
     }
     case Provider::kSpacemiT: {
 #if defined(SHERPA_ONNX_ENABLE_SPACEMIT)
-      SHERPA_ONNX_LOGE("Use SpacemiT Execution Provider");
-      // when using SpacemiT Execution Provider, set intra_op_num_threads and
-      // inter_op_num_threads to 1 can improve performance.
-      // all ops run on ep, no need to create multiple threads in onnxruntime.
-      // ep will create SPACEMIT_EP_INTRA_THREAD_NUM threads as intra threads.
-      std::unordered_map<std::string, std::string> provider_options;
-      SHERPA_ONNX_LOGE("Set IntraOpNumThreads to 1");
+      // ORT manages CPU fallback threads separately from SpacemiT workers.
       sess_opts.SetIntraOpNumThreads(1);
-      SHERPA_ONNX_LOGE("Set InterOpNumThreads to 1");
       sess_opts.SetInterOpNumThreads(1);
-      SHERPA_ONNX_LOGE("Set SPACEMIT_EP_INTRA_THREAD_NUM to %d", num_threads);
-      provider_options.insert(
-          std::make_pair("SPACEMIT_EP_INTRA_THREAD_NUM", std::to_string(num_threads)));
-      OrtStatus* sts = Ort::SessionOptionsSpaceMITEnvInit(sess_opts, provider_options);
-      if (sts) {
-        const auto &api = Ort::GetApi();
-        const char *msg = api.GetErrorMessage(sts);
-        SHERPA_ONNX_LOGE("Failed to enable SpacemiT Execution Provider: %s. Fallback to cpu", msg);
-        api.ReleaseStatus(sts);
-      }
+      const std::unordered_map<std::string, std::string> provider_options{
+          {"SPACEMIT_EP_IMPL_BACKEND", "default"},
+          {"SPACEMIT_EP_INTRA_THREAD_NUM", std::to_string(num_threads)},
+      };
+      // Do not silently report a successful CPU run if plugin registration or
+      // device selection fails for an explicitly requested SpacemiT provider.
+      spacemit::AppendSpacemiTEpToSessionOptions(GetSpacemiTEpEnv(), sess_opts,
+                                               provider_options);
+      SHERPA_ONNX_LOGE("Use SpacemiT Execution Provider");
 #else
       SHERPA_ONNX_LOGE("SpacemiT Execution Provider is for SpacemiT AI-CPUs only. Fallback to cpu!");
 #endif
